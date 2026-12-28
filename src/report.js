@@ -4,10 +4,11 @@
 // description the pedals give the computer (read from a real unit, see README) packs three numbers into those bits,
 // least significant bit first ("little-endian bit packing"):
 //
-//   bits  0-6   X    7 bits, 0..127    (probably a toe brake; not confirmed which one)
-//   bits  7-13  Y    7 bits, 0..127    (probably the other toe brake)
-//   bits 14-22  Rz   9 bits, 0..511    (probably the rudder; center about 256)
+//   bits  0-6   X    7 bits, 0..127    left toe brake: 0 released .. 127 pressed
+//   bits  7-13  Y    7 bits, 0..127    right toe brake: 0 released .. 127 pressed
+//   bits 14-22  Rz   9 bits, 0..511    rudder: 0 left pedal forward, 256 center, 511 right
 //   bit  23          padding (always ignored)
+//   (What each field does was seen on real pedals, model J-U0005, macOS + Chrome.)
 //
 // Read the three bytes as one 24-bit number, byte 0 lowest: n = byte0 + byte1 * 256 + byte2 * 65536. Then
 // X = n & 127, Y = (n >> 7) & 127, Rz = (n >> 14) & 511. Fields cross byte borders: Y starts in byte 0 (its lowest

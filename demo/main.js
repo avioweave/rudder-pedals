@@ -68,7 +68,7 @@ function drawNow() {
   const rows = FIELDS.map((f) => {
     const s = d?.seen[f.key] || {}, now = d?.raw?.[f.key];
     const drives = d ? Object.entries(d.axes).filter(([, a]) => a === f.key).map(([c]) => ({ rudder: 'rudder', leftBrake: 'left brake', rightBrake: 'right brake' }[c])).join(', ') : '';
-    return `<tr><td>${f.usage}</td><td>${now ?? '-'}</td><td>${s.min ?? '-'}</td><td>${s.max ?? '-'}</td><td>0..${f.max}</td><td>${drives} <small class="hint">(not confirmed)</small></td></tr>`;
+    return `<tr><td>${f.usage}</td><td>${now ?? '-'}</td><td>${s.min ?? '-'}</td><td>${s.max ?? '-'}</td><td>0..${f.max}</td><td>${drives}</td></tr>`;
   });
   $('seenRows').innerHTML = rows.join('');
   syncSettings();

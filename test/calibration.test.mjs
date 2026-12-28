@@ -140,3 +140,16 @@ test('calibrationFromSteps: swapped brakes, reversed rudder, brakes resting high
   assert.match(r.findings.at(-1), /OPPOSITE/);
   assert.throws(() => calibrationFromSteps({ rest: { x: 0, y: 0, rz: 256 }, left: { x: 0, y: 0, rz: 250 }, right: { x: 0, y: 0, rz: 260 }, leftToe: { x: 0, y: 0, rz: 256 }, rightToe: { x: 0, y: 0, rz: 256 } }), /rudder barely moved/);
 });
+
+test('the defaults match what was seen on real pedals (model J-U0005)', () => {
+  // X = left toe brake, Y = right toe brake: 0 released .. 127 fully pressed, not inverted
+  assert.deepEqual(pedalValues({ x: 0, y: 0, rz: 256 }), { rudder: 0, leftBrake: 0, rightBrake: 0 });
+  assert.deepEqual(pedalValues({ x: 127, y: 0, rz: 256 }), { rudder: 0, leftBrake: 1, rightBrake: 0 });
+  assert.deepEqual(pedalValues({ x: 0, y: 127, rz: 256 }), { rudder: 0, leftBrake: 0, rightBrake: 1 });
+  // Rz: left pedal fully forward = 0 -> -1, center 256 -> 0, right pedal fully forward = 511 -> +1 (yaw right)
+  assert.equal(pedalValues({ x: 0, y: 0, rz: 0 }).rudder, -1);
+  assert.equal(pedalValues({ x: 0, y: 0, rz: 511 }).rudder, 1);
+  // without the deadzone, the right side is exactly (Rz - 256) / 255
+  const c = { ...DEFAULT_CALIBRATION.rudder, deadzone: 0 };
+  for (const rz of [256, 300, 383, 450, 511]) assert.equal(rudderValue(rz, c), Math.round((rz - 256) / 255 * 10000) / 10000);
+});

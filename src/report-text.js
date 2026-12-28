@@ -27,7 +27,7 @@ export function buildReportText(dev, o = {}) {
   if (o.note) lines.push(`Note: ${o.note}`);
   lines.push('', 'Description (from the device):');
   lines.push(...(dev.descriptorText ? dev.descriptorText.split('\n').map((l) => '  ' + l) : ['  (none: the Gamepad API path has no description)']));
-  lines.push('', `Axis map (not confirmed on real pedals): rudder = ${usage(axes.rudder)}, left brake = ${usage(axes.leftBrake)}, right brake = ${usage(axes.rightBrake)}`);
+  lines.push('', `Axis map: rudder = ${usage(axes.rudder)}, left brake = ${usage(axes.leftBrake)}, right brake = ${usage(axes.rightBrake)}`);
   lines.push('Calibration (raw numbers):');
   lines.push(`  rudder: min ${cal.rudder.min}, center ${cal.rudder.center}, max ${cal.rudder.max}, deadzone ${pct(cal.rudder.deadzone)}, invert ${cal.rudder.invert ? 'yes' : 'no'}`);
   for (const c of ['leftBrake', 'rightBrake']) {

@@ -215,7 +215,7 @@ test('Copy report: browser, ids, description, axis map, calibration, seen ranges
   for (const want of [
     `AvioWeave Rudder Pedals ${VERSION} report`, 'Browser: Mozilla/5.0 test', 'Path: WebHID', 'vendor 0x06a3 product 0x0763',
     '    bits 0-13: 2x7 bits, X (0x00010030), Y (0x00010031), logical 0..127',
-    'Axis map (not confirmed on real pedals): rudder = Rz, left brake = X, right brake = Y',
+    'Axis map: rudder = Rz, left brake = X, right brake = Y',
     'rudder: min 0, center 256, max 511, deadzone 3%, invert no',
     'X 0..64 (of 0..127), Y 0..0 (of 0..127), Rz 0..511 (of 0..511)',
     'Reports: 4 received, 4 with a change',

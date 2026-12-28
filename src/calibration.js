@@ -1,7 +1,8 @@
 // calibration.js - turn raw pedal numbers into values a page can use. Pure math, no device.
 //
-//   rudder     -1 .. +1   0 = pedals level (centered). + = the right pedal pushed forward (by this library's
-//                         convention; which raw direction that is on the real pedals is not confirmed: see invert)
+//   rudder     -1 .. +1   0 = pedals level (centered). + = the right pedal pushed forward = nose (yaw) right.
+//                         Seen on real pedals: raw Rz 0 = left pedal fully forward, 256 = center, 511 = right
+//                         pedal fully forward, so no invert is needed
 //   leftBrake   0 .. 1    0 = toe brake released, 1 = pressed all the way
 //   rightBrake  0 .. 1
 //
@@ -12,17 +13,17 @@
 
 import { RAW_MAX } from './report.js';
 
-/** Starting calibration: the full raw ranges from the USB description, rudder center at 256. */
+/**
+ * Starting calibration, as seen on real pedals (model J-U0005): rudder raw 0 (left pedal fully forward) .. 256
+ * (center) .. 511 (right pedal fully forward); each toe brake raw 0 released .. 127 fully pressed. Nothing inverted.
+ */
 export const DEFAULT_CALIBRATION = Object.freeze({
   rudder: Object.freeze({ min: 0, center: 256, max: 511, deadzone: 0.03, invert: false }),
   leftBrake: Object.freeze({ min: 0, max: 127, deadzone: 0.02, invert: false }),
   rightBrake: Object.freeze({ min: 0, max: 127, deadzone: 0.02, invert: false }),
 });
 
-/**
- * Which raw field drives which control. These are the publicly documented defaults, NOT confirmed on real pedals
- * (see README "Not confirmed yet"): X = left toe brake, Y = right toe brake, Rz = rudder.
- */
+/** Which raw field drives which control, as seen on real pedals: X = left toe brake, Y = right toe brake, Rz = rudder. */
 export const DEFAULT_AXES = Object.freeze({ rudder: 'rz', leftBrake: 'x', rightBrake: 'y' });
 
 export const CONTROLS = ['rudder', 'leftBrake', 'rightBrake'];
@@ -150,7 +151,7 @@ export function calibrationFromSeen(seen, rest = null, axes = DEFAULT_AXES, base
  *   rightToe  right toe brake pressed all the way (held)
  * It works out which raw axis each toe brake moves (the one that changed most from rest), which way the rudder
  * runs (left pedal forward should read -1) and which way each brake runs, and returns plain-words findings that
- * answer the README's "Not confirmed yet" questions. Throws when a step shows no clear movement.
+ * check a unit against the defaults. Throws when a step shows no clear movement.
  */
 export function calibrationFromSteps({ rest, left, right, leftToe, rightToe }) {
   const need = { rest, left, right, leftToe, rightToe };

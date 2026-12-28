@@ -18,9 +18,10 @@ model J-U0005), USB id `06A3:0763`. Not made, endorsed or supported by Logitech 
 to say which hardware this talks to.
 
 > Status: 0.1.0, early. The USB description below was read from a real unit (model J-U0005) on macOS + Chrome with
-> the AvioWeave USB tester, and the pretend pedals use exactly that description. **The library itself has not been
-> tried on real pedals yet.** Which axis is which brake, and which way each one runs, come from public sources and
-> are listed under [Not confirmed yet](#not-confirmed-yet-needs-the-real-pedals).
+> the AvioWeave USB tester, and the axis map was then checked on the same pedals: X = left toe brake, Y = right toe
+> brake, Rz = rudder, with the directions and end values the library uses by default (see
+> [Seen on real pedals](#seen-on-real-pedals)). The pretend pedals use exactly that description. Windows, Linux and
+> the Gamepad API path are not confirmed yet.
 
 ## What rudder pedals are
 
@@ -84,11 +85,11 @@ There are **no buttons** and **no output or feature report**: the pedals only ta
 
 The three numbers are packed tightly, least significant bit first, so two of them cross byte borders:
 
-| Bits | Field | Size | Range | Probably (not confirmed) |
+| Bits | Field | Size | Range | What it is (seen on real pedals) |
 | --- | --- | --- | --- | --- |
-| 0-6 (byte 0, bits 0-6) | X | 7 bits | 0..127 | left toe brake |
-| 7-13 (byte 0 bit 7, byte 1 bits 0-5) | Y | 7 bits | 0..127 | right toe brake |
-| 14-22 (byte 1 bits 6-7, byte 2 bits 0-6) | Rz | 9 bits | 0..511 | rudder, center about 256 |
+| 0-6 (byte 0, bits 0-6) | X | 7 bits | 0..127 | left toe brake: 0 released, 127 fully pressed |
+| 7-13 (byte 0 bit 7, byte 1 bits 0-5) | Y | 7 bits | 0..127 | right toe brake: 0 released, 127 fully pressed |
+| 14-22 (byte 1 bits 6-7, byte 2 bits 0-6) | Rz | 9 bits | 0..511 | rudder: 0 left pedal fully forward, 256 center, 511 right pedal fully forward |
 | 23 (byte 2 bit 7) | padding | 1 bit | - | ignored |
 
 In code: read the bytes as one number, `n = byte0 | byte1 << 8 | byte2 << 16`, then `X = n & 127`,
@@ -96,41 +97,39 @@ In code: read the bytes as one number, `n = byte0 | byte1 << 8 | byte2 << 16`, t
 X alone is `7f 00 40`. `src/report.js` does exactly this (`unpackReport`, and `packReport` for the reverse), and the
 tests check every field at its edges.
 
-## Not confirmed yet (needs the real pedals)
+## Seen on real pedals
 
-Everything in this list comes from public sources (see Sources) or is a guess; none of it has been checked on real
-pedals with this library. The [calibration helper](#calibration-helper) answers all of it in about a minute.
+Checked on a real unit (model J-U0005) on macOS + Chrome, pressing each pedal and each toe brake in turn:
 
-- **Which raw axis is which brake.** Public setups bind the two toe brakes to X and Y, and the rudder to Rz. The
-  library defaults to **X = left toe brake, Y = right toe brake**. One maker's spec page lists the axes as Rudder,
-  Right Toe, Left Toe, which may mean the opposite order. (`swapBrakes()` or the **swap brakes** box fixes it.)
-- **Which way the rudder runs.** The library's convention is **+1 = right pedal forward** (nose right). Whether the
-  raw Rz number goes up or down when the right pedal goes forward is not known. (`invert`)
-- **Where the rudder rests.** The description allows 0..511; the center is assumed to be about 256.
-- **Which way the brakes run and where they rest.** Assumed: raw 0 = released, 127 = pressed all the way. A brake
-  that rests at 127 needs `invert`. Whether a brake reaches the full 0..127 is not known.
+- **X = left toe brake** (pressed with the left foot): released = 0, fully pressed = 127.
+- **Y = right toe brake** (pressed with the right foot): released = 0, fully pressed = 127.
+- **Rz = rudder:** center = 256, **right pedal pushed fully forward = 511**, **left pedal pushed fully forward = 0**.
+
+So the rudder value is `(Rz - 256) / 255`, positive = right pedal forward = nose (yaw) right, and neither brake is
+inverted. These are the library's defaults (`DEFAULT_AXES` and `DEFAULT_CALIBRATION`); the calibration options stay,
+for a unit that wears differently. (The library scales each side of the center on its own: the right side is exactly
+`(Rz - 256) / 255`, the left side `(Rz - 256) / 256`, so raw 0 reads exactly -1. The small default deadzone around the
+center reads as 0.)
+
+## Not confirmed yet
+
 - **Whether the pedals send a report as soon as they are opened**, so the page knows their position before anything
   moves. (The pretend pedals do; real ones may only report changes.)
 - **The Gamepad API axis numbers.** The guess for Chromium on macOS and Windows is X = `axes[0]`, Y = `axes[1]`,
   Rz = `axes[5]`; on Linux, Rz = `axes[2]`.
-- **Windows and Linux.** Only macOS + Chrome was used to read the description.
+- **Windows and Linux.** Only macOS + Chrome has been used.
 
-### What to do with the real pedals
+### What to try next with the real pedals
 
-1. Plug the pedals in and open the [demo](https://lewismoten.github.io/avioweave-rudder-pedals/) in Chrome (or
-   Edge) on the computer. Click **Connect pedals** and pick them in the browser's window.
-2. Look at the raw line under the 3D view. With your feet off, note the X, Y and Rz numbers (they may only appear
-   after a pedal moves; that answers the "report on open" question).
-3. Press **Start** in the **Calibration helper** and follow the five steps: feet off, left pedal fully forward,
-   right pedal fully forward, left toe brake fully down, right toe brake fully down (press **Next** while holding
-   each one). The helper then says, in plain words, which axis each toe brake moves, which way the rudder and the
-   brakes run, and whether that matches the defaults.
-4. Press **Apply**, then try it: right pedal forward should swing the 3D rudder and nose wheel right; each toe brake
-   should light its own wheel in the wheels picture.
-5. Press **Copy report** and send the text. It includes the browser, the ids, the description, the last 20
-   reports, the smallest and largest number seen on each axis, and the helper's findings.
-6. Optional: click **Forget**, then **Use as game controller** and push a pedal, then **Copy report** again. That
-   shows whether the Gamepad API axis numbers are right.
+1. Open the [demo](https://lewismoten.github.io/avioweave-rudder-pedals/) in Chrome (or Edge), click **Connect
+   pedals** and pick them. Before touching anything, look at the raw line under the 3D view: if it already shows
+   numbers, the pedals report on open; if it says "no report yet" until a pedal moves, they don't.
+2. Push the right pedal forward: the 3D rudder and nose wheel should swing right. Press each toe brake: its own wheel
+   should light in the wheels picture, and the nose should dip a little.
+3. Press **Copy report** and send the text (browser, ids, description, last 20 reports, smallest and largest seen).
+4. Click **Forget**, then **Use as game controller**, push a pedal, and **Copy report** again: that shows whether the
+   Gamepad API axis numbers are right.
+5. Optional: the **Calibration helper** (five steps) should say "This matches the library default".
 
 ## About the name
 
@@ -144,7 +143,7 @@ printed model J-U0005.
 
 | System | Status |
 | --- | --- |
-| macOS + Chrome | USB description read from a real unit (model J-U0005) with the AvioWeave USB tester. The library and demo are not yet tried on real pedals. |
+| macOS + Chrome | Model J-U0005: USB description read with the AvioWeave USB tester; axis map, directions and end values seen on the real pedals (see Seen on real pedals). |
 | Windows + Chrome/Edge | Not yet tested on real hardware. |
 | Linux + Chrome | Not yet tested on real hardware (may need a udev rule; see Browser support). |
 
@@ -264,8 +263,10 @@ Unplug the pedals and plug them back in: the browser tells the page, and the lib
   leftBrake:  { min: 0, max: 127, deadzone: 0.02, invert: false },
   rightBrake: { min: 0, max: 127, deadzone: 0.02, invert: false },
 }
-// axes: { rudder: 'rz', leftBrake: 'x', rightBrake: 'y' }   (not confirmed on real pedals)
+// axes: { rudder: 'rz', leftBrake: 'x', rightBrake: 'y' }   (as seen on real pedals)
 ```
+
+These defaults are what the real pedals read (see Seen on real pedals).
 
 - **Rudder**: each side of the center is scaled on its own, so a rudder that rests a little off 256 still reaches
   -1 and +1. Inside the deadzone (a fraction of each side) it reads exactly 0; past it, the value grows smoothly from
