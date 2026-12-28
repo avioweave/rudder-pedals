@@ -202,7 +202,7 @@ report as if it were pedals. Since 0.1.1 the library opens **only USB 06A3:0763*
 
 The airplane is Needle (working name) from the [AvioWeave Hangar](https://github.com/lewismoten/avioweave-hangar)
 package (MIT, same author), AvioWeave's own 3D models, in the classic red and navy paint the other device demos use.
-The package is a development dependency (`github:lewismoten/avioweave-hangar#v0.6.2`); because the demo has no build
+The package is a development dependency (`github:lewismoten/avioweave-hangar#v0.6.5`); because the demo has no build
 step, `npm run sync-hangar` copies the installed package into `demo/vendor/avioweave-hangar/` (with a `VERSION.md`),
 and `test/hangar-sync.test.mjs` fails if that copy differs from the installed package, so the AvioWeave demos stay in
 step. To update: bump the tag in `package.json`, `npm install`, `npm run sync-hangar`, commit. The 3D view uses

@@ -7,7 +7,7 @@
 //     const pedals = await finder.connect();
 //     pedals.addEventListener('change', (e) => console.log(e.detail.rudder, e.detail.leftBrake, e.detail.rightBrake));
 //   };
-export const VERSION = '0.1.1';
+export const VERSION = '0.1.2';
 
 export { RudderPedals } from './rudder-pedals.js';
 export { PedalDevice } from './pedal-device.js';

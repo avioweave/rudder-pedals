@@ -167,9 +167,14 @@ check('no Next button any more', (await page.$('#calNext')) === null);
 await page.click('#calStart');
 check('calibration step 1: one instruction, live bar, Back/Skip/Cancel', (await page.textContent('#calStep')).includes('Press the LEFT toe brake all the way down.')
   && await page.isVisible('#calBar') && await page.isVisible('#calSkip') && await page.isVisible('#calCancel') && !(await page.isVisible('#calStart')));
-await page.waitForFunction(() => window.demo.cal.auto.state.value > 100);
+// read the live bar while step 1 is still showing: the step moves on by itself 0.5 s after the brake is held, and a
+// screenshot of the heavier 3D scene can take longer than that
+const calVal1 = await page.waitForFunction(() => {
+  const t = document.getElementById('calVal').textContent;
+  return window.demo.cal.auto.state.key === 'leftBrake' && window.demo.cal.auto.state.value > 100 && /\d+ \(0\.\.\d+\)/.test(t) && t;
+}, null, { timeout: 30000 }).then((h) => h.jsonValue(), () => null);
+check('live bar shows the min/max seen', !!calVal1, String(calVal1));
 await page.screenshot({ path: `${out}/1440-calibration-step1.png` });
-check('live bar shows the min/max seen', /\d+ \(0\.\.\d+\)/.test(await page.textContent('#calVal')), await page.textContent('#calVal'));
 const steps = [];
 await page.waitForFunction(() => window.demo.cal.auto.state.done, null, { timeout: 30000, polling: 50 }).catch(() => {});
 steps.push(...(await page.evaluate(() => Object.keys(window.demo.cal.auto.captures))));
