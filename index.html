@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvioWeave Rudder Pedals demo</title>
+<meta name="description" content="Read USB rudder pedals with toe brakes in the browser (WebHID, with a Gamepad API fallback) and watch a 3D airplane's rudder and nose wheel follow. Works without hardware too.">
+<link rel="stylesheet" href="demo/style.css">
+<script type="importmap">{ "imports": { "three": "./demo/vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<header>
+  <h1>AvioWeave Rudder Pedals <small>demo</small></h1>
+  <div id="connectBox">
+    <button type="button" id="connect" title="Pick the pedals in the browser's window (WebHID, Chrome or Edge)">Connect pedals</button>
+    <button type="button" id="tryMock" title="Pretend pedals: the same code path as real ones, moved with the sliders">Try without hardware</button>
+    <button type="button" id="useGamepad" title="Read the pedals as a game controller (Gamepad API). Push a pedal after pressing this.">Use as game controller</button>
+    <button type="button" id="forgetAll" title="Disconnect and make the browser forget the pedals">Forget</button>
+  </div>
+  <span id="status" class="status">No pedals connected.</span>
+  <a class="src" href="https://github.com/lewismoten/avioweave-rudder-pedals">Source and documentation</a>
+</header>
+
+<main class="stage">
+  <div class="col-left">
+    <section class="card" id="pedalsCard">
+      <h3>The pedals from above <small>right pedal forward = nose right</small></h3>
+      <canvas id="pedalsPic" class="pic" width="640" height="400" aria-label="Top-down picture of the two pedals"></canvas>
+      <div id="bars" class="bars">
+        <label>Rudder <span class="cbar" id="mRudder"><i></i></span><output id="oRudder">0%</output></label>
+        <label>Left brake <meter id="mLeft" min="0" max="1" value="0"></meter><output id="oLeft">0%</output></label>
+        <label>Right brake <meter id="mRight" min="0" max="1" value="0"></meter><output id="oRight">0%</output></label>
+      </div>
+      <div id="pretend" class="pretend" hidden>
+        <span class="hint">Pretend pedals:</span>
+        <label>Rudder <input type="range" id="sRudder" min="-100" max="100" value="0"></label>
+        <label>Left toe <input type="range" id="sLeft" min="0" max="100" value="0"></label>
+        <label>Right toe <input type="range" id="sRight" min="0" max="100" value="0"></label>
+        <label class="small"><input type="checkbox" id="springBack" checked> spring back</label>
+      </div>
+    </section>
+    <section class="card" id="calCard">
+      <h3>Calibration helper</h3>
+      <p id="calStep" class="calstep">Connect the pedals (or try without hardware), then press <b>Start</b>. Five quick steps find each pedal's travel and which way it runs.</p>
+      <div class="row">
+        <button type="button" id="calStart">Start</button>
+        <button type="button" id="calNext" disabled>Next</button>
+        <button type="button" id="calApply" disabled>Apply</button>
+        <button type="button" id="calReset" title="Back to the starting calibration">Reset</button>
+      </div>
+      <div class="row settings">
+        <label title="Ignore this much rudder movement around the center">Deadzone <input type="range" id="deadzone" min="0" max="20" value="3"> <output id="oDead">3%</output></label>
+        <label><input type="checkbox" id="invRudder"> invert rudder</label>
+        <label><input type="checkbox" id="invLeft"> invert left</label>
+        <label><input type="checkbox" id="invRight"> invert right</label>
+        <label><input type="checkbox" id="swap"> swap brakes</label>
+      </div>
+    </section>
+  </div>
+
+  <div class="col-right">
+    <div class="row3d">
+      <figure class="view3d" id="view3d">
+        <canvas id="plane3d" aria-label="3D view of the airplane: rudder and nose wheel follow the pedals"></canvas>
+        <p class="nogl" hidden>This browser can't draw 3D (no WebGL), so the airplane isn't shown. The wheels picture still follows the pedals.</p>
+      </figure>
+      <aside class="wheels">
+        <canvas id="wheelsPic" width="240" height="300" aria-label="The airplane's wheels from above: nose wheel steering, brakes and the turn they would make"></canvas>
+        <p id="turnText" class="turn">Wheels from above</p>
+        <label>View <select id="camera"><option value="quarter">front left</option><option value="tail">from behind (rudder)</option><option value="nose">at the nose wheel</option></select></label>
+        <label class="small" title="Swing the rudder further and glow a red ring around a braked wheel"><input type="checkbox" id="teaching"> teaching aids</label>
+      </aside>
+    </div>
+    <div class="dock">
+      <div class="row">
+        <code id="raw" class="raw">no report yet</code>
+        <button type="button" id="copy" title="Copy a text report (browser, ids, description, recent reports, smallest/largest seen) to paste into a message">Copy report</button>
+      </div>
+      <table class="seen"><thead><tr><th>Axis</th><th>Now</th><th>Smallest seen</th><th>Largest seen</th><th>Range</th><th>Drives</th></tr></thead><tbody id="seenRows"></tbody></table>
+      <ul id="log" class="log" aria-label="Log"></ul>
+    </div>
+  </div>
+</main>
+<p id="noHid" class="nohid" hidden>This browser can't talk to USB HID devices. Press <b>Use as game controller</b> (then push a pedal), or open this page in <b>Chrome</b> or <b>Edge</b> on a computer.</p>
+<script type="module" src="demo/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+{
+  "name": "@lewismoten/avioweave-rudder-pedals",
+  "version": "0.1.0",
+  "description": "AvioWeave Rudder Pedals. Part of the AvioWeave family of browser-based flight simulator peripherals.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "sync-hangar": "node scripts/sync-hangar.mjs"
+  },
+  "keywords": [
+    "avioweave",
+    "webhid",
+    "gamepad",
+    "flight-simulator",
+    "cockpit",
+    "rudder-pedals",
+    "toe-brakes"
+  ],
+  "author": "Lewis Moten",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lewismoten/avioweave-rudder-pedals.git"
+  },
+  "homepage": "https://lewismoten.github.io/avioweave-rudder-pedals/",
+  "bugs": {
+    "url": "https://github.com/lewismoten/avioweave-rudder-pedals/issues"
+  },
+  "devDependencies": {
+    "@lewismoten/avioweave-hangar": "github:lewismoten/avioweave-hangar#v0.6.2"
+  }
+}
