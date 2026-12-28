@@ -18,6 +18,7 @@
     <button type="button" id="forgetAll" title="Disconnect and make the browser forget the pedals">Forget</button>
   </div>
   <span id="status" class="status">No pedals connected.</span>
+  <span id="wrongDevice" class="wrong" role="alert" hidden><span id="wrongText"></span> <button type="button" id="wrongForget">Forget</button></span>
   <a class="src" href="https://github.com/lewismoten/avioweave-rudder-pedals">Source and documentation</a>
 </header>
 
@@ -40,15 +41,24 @@
       </div>
     </section>
     <section class="card" id="calCard">
-      <h3>Calibration helper</h3>
-      <p id="calStep" class="calstep">Connect the pedals (or try without hardware), then press <b>Start</b>. Five quick steps find each pedal's travel and which way it runs.</p>
+      <h3>Calibration <small id="calProgress">automatic, no Next button</small></h3>
+      <p id="calStep" class="calstep">Connect the pedals (or try without hardware), then press <b>Start</b>. Five short steps; no Next button.</p>
+      <div id="calBar" class="calbar" hidden>
+        <span id="calAxis" class="axis">X</span>
+        <div class="track" title="Grey band: smallest to largest seen in this step. Yellow line: now."><i id="calSeen" class="seen"></i><i id="calNow" class="now"></i></div>
+        <span id="calVal" class="val"></span>
+        <span class="hold" title="Holding still"><i id="calHold"></i></span>
+      </div>
+      <table id="calResult" class="calresult" hidden><thead><tr><th></th><th>Default</th><th>Measured</th></tr></thead><tbody id="calRows"></tbody></table>
       <div class="row">
         <button type="button" id="calStart">Start</button>
-        <button type="button" id="calNext" disabled>Next</button>
-        <button type="button" id="calApply" disabled>Apply</button>
-        <button type="button" id="calReset" title="Back to the starting calibration">Reset</button>
+        <button type="button" id="calBack" hidden>Back</button>
+        <button type="button" id="calSkip" hidden title="Keep the default for this step">Skip</button>
+        <button type="button" id="calCancel" hidden>Cancel</button>
+        <button type="button" id="calSave" hidden title="Use this calibration and remember it in this browser">Save</button>
+        <button type="button" id="calReset" title="Back to the default calibration (and forget a saved one)">Reset</button>
       </div>
-      <div class="row settings">
+      <div class="row settings" id="calSettings">
         <label title="Ignore this much rudder movement around the center">Deadzone <input type="range" id="deadzone" min="0" max="20" value="3"> <output id="oDead">3%</output></label>
         <label><input type="checkbox" id="invRudder"> invert rudder</label>
         <label><input type="checkbox" id="invLeft"> invert left</label>

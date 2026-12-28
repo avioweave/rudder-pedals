@@ -9,8 +9,9 @@
 //   bus.devices[0].setRaw({ x: 0, y: 127, rz: 300 });  // or send raw numbers
 //   bus.devices[0].unplug(); bus.devices[0].plug();    // test reconnecting
 //
-// Pretend-only behavior (not a claim about real pedals): the pretend pedals send one report as soon as they are
-// opened, so the page has numbers before anything moves. Whether real pedals do that is not confirmed.
+// Like the real pedals, the pretend ones send a report only when a number changes: nothing when opened, nothing
+// while held still (seen on real pedals: every report carried a change). opts.reportOnOpen = true sends one report
+// on open (tests that want numbers at once).
 
 import { packReport } from './report.js';
 import { PEDALS_COLLECTIONS, PEDALS_VENDOR_ID, PEDALS_PRODUCT_ID, PEDALS_PRODUCT_NAME } from './descriptor.js';
@@ -18,6 +19,21 @@ import { DEFAULT_CALIBRATION, DEFAULT_AXES, rawFor } from './calibration.js';
 import { RAW_MAX } from './report.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
+
+/**
+ * A pretend device that is NOT the pedals: a generic yoke-like joystick with another USB id and a 10-byte (80-bit)
+ * report. Used to test that the library never opens or decodes anything but the pedals. (Made-up layout.)
+ */
+export const OTHER_JOYSTICK = Object.freeze({
+  productName: 'Pretend Yoke', vendorId: 0x1234, productId: 0x5678, reportOnOpen: false,
+  collections: [{
+    usagePage: 0x01, usage: 0x04, type: 1, outputReports: [], featureReports: [], children: [],
+    inputReports: [{ reportId: 0, items: [
+      { usages: [0x00010030, 0x00010031], reportSize: 16, reportCount: 2, logicalMinimum: 0, logicalMaximum: 65535, isConstant: false },
+      { usages: [], usageMinimum: 0x00090001, usageMaximum: 0x00090030, isRange: true, reportSize: 1, reportCount: 48, logicalMinimum: 0, logicalMaximum: 1, isConstant: false },
+    ] }],
+  }],
+});
 
 class MockHidDevice extends EventTarget {
   constructor(bus, n, o) {
@@ -30,7 +46,7 @@ class MockHidDevice extends EventTarget {
     this.opened = false;
     this.plugged = true;
     this.raw = { x: 0, y: 0, rz: 256, ...(o.startRaw || {}) };   // feet off: brakes released, rudder centered
-    this.reportOnOpen = o.reportOnOpen ?? true;
+    this.reportOnOpen = o.reportOnOpen ?? false;
     this.calibration = o.calibration || DEFAULT_CALIBRATION;
     this.axes = o.axes || DEFAULT_AXES;
     this.counts = { open: 0, close: 0, reports: 0, sent: 0 };
@@ -96,10 +112,11 @@ class MockHidDevice extends EventTarget {
  * opts: { productName, startRaw, reportOnOpen, collections, vendorId, productId, granted (start allowed), packed }
  */
 export function createMockPedals(n = 1, opts = {}) {
-  const bus = { devices: [], granted: new Set(), gamepadsVisible: false };
+  const bus = { devices: [], granted: new Set(), gamepadsVisible: false, pickOnly: null };
   bus.hid = new EventTarget();
   bus.hid.requestDevice = async ({ filters = [] } = {}) => {
     if (opts.pick === false) return [];
+    if (bus.pickOnly) { bus.granted.add(bus.pickOnly); return [bus.pickOnly]; }   // tests: what the user clicks
     const ok = (d) => !filters.length || filters.some((f) => (f.vendorId === undefined || f.vendorId === d.vendorId) && (f.productId === undefined || f.productId === d.productId)
       && (f.usagePage === undefined || d.collections.some((c) => c.usagePage === f.usagePage && (f.usage === undefined || c.usage === f.usage))));
     // like the real chooser: sets not yet allowed come first; if every set is already allowed, they are offered again
@@ -111,6 +128,16 @@ export function createMockPedals(n = 1, opts = {}) {
   bus.hid.getDevices = async () => bus.devices.filter((d) => d.plugged && bus.granted.has(d));
   for (let i = 1; i <= n; i++) bus.devices.push(new MockHidDevice(bus, i, opts));
   if (opts.granted) bus.devices.forEach((d) => bus.granted.add(d));
+  /**
+   * Add another pretend device, e.g. bus.addDevice(OTHER_JOYSTICK, { granted: true }) for a joystick the browser
+   * remembers from another page of the same site. Returns the device.
+   */
+  bus.addDevice = (o = {}, { granted = false } = {}) => {
+    const d = new MockHidDevice(bus, bus.devices.length + 1, o);
+    bus.devices.push(d);
+    if (granted) bus.granted.add(d);
+    return d;
+  };
   bus.showGamepads = (on = true) => { bus.gamepadsVisible = !!on; };
   bus.gamepads = {
     getGamepads: () => bus.devices.map((d, index) => {

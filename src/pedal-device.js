@@ -16,7 +16,7 @@
 
 import { unpackReport, toHex, rawText, FIELDS, RAW_MAX } from './report.js';
 import { DEFAULT_CALIBRATION, DEFAULT_AXES, CONTROLS, normCalibration, normAxes, pedalValues } from './calibration.js';
-import { describeDevice, layoutProblems } from './descriptor.js';
+import { describeDevice, layoutProblems, isPedals } from './descriptor.js';
 import { buildReportText } from './report-text.js';
 
 const freshSeen = () => Object.fromEntries(FIELDS.map((f) => [f.key, { min: null, max: null }]));
@@ -101,6 +101,12 @@ export class PedalDevice extends EventTarget {
   /** Opens the WebHID device and starts listening. The Gamepad path has nothing to open. */
   async open() {
     if (!this.hidDevice) return this;
+    // never decode another device's report as pedal fields (RudderPedals already filters; this guards direct use)
+    if (!isPedals(this.hidDevice) && layoutProblems(this.hidDevice.collections).length) {
+      const err = new Error(`This is "${this.hidDevice.productName}", not the rudder pedals. Click Forget and pick the pedals.`);
+      err.name = 'WrongDeviceError';
+      throw err;
+    }
     if (!this.hidDevice.opened) await this.hidDevice.open();
     this.hidDevice.addEventListener('inputreport', this._onReport);
     const d = this.hidDevice;
@@ -160,7 +166,7 @@ export class PedalDevice extends EventTarget {
   /** One line for a status area: 'X 0 Y 0 Rz 256 (00 00 40)'. */
   get rawLine() {
     const last = this.lastReports[0];
-    return this.raw ? `${rawText(this.raw)}${last?.bytes ? ` (${last.bytes})` : ''}` : 'no report yet';
+    return this.raw ? `${rawText(this.raw)}${last?.bytes ? ` (${last.bytes})` : ''}` : 'Move a pedal to begin (the pedals report only when something moves)';
   }
 
   /** Stop listening and close the device. */

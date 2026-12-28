@@ -1,5 +1,7 @@
 # AvioWeave Rudder Pedals
 
+![AvioWeave Rudder Pedals: From browser to cockpit](docs/social-preview-640.jpg)
+
 AvioWeave Rudder Pedals. Part of the AvioWeave family of browser-based flight simulator peripherals. AvioWeave is a
 collection of open-source libraries that connects physical flight simulator hardware to web browsers, enabling
 cross-platform cockpit integration without manufacturer-specific desktop software.
@@ -17,7 +19,7 @@ Works with the **Logitech G Saitek Pro Flight Rudder Pedals** (sold earlier as t
 model J-U0005), USB id `06A3:0763`. Not made, endorsed or supported by Logitech or Saitek; the names are used only
 to say which hardware this talks to.
 
-> Status: 0.1.0, early. The USB description below was read from a real unit (model J-U0005) on macOS + Chrome with
+> Status: 0.1.1, early. The USB description below was read from a real unit (model J-U0005) on macOS + Chrome with
 > the AvioWeave USB tester, and the axis map was then checked on the same pedals: X = left toe brake, Y = right toe
 > brake, Rz = rudder, with the directions and end values the library uses by default (see
 > [Seen on real pedals](#seen-on-real-pedals)). The pretend pedals use exactly that description. Windows, Linux and
@@ -99,11 +101,21 @@ tests check every field at its edges.
 
 ## Seen on real pedals
 
-Checked on a real unit (model J-U0005) on macOS + Chrome, pressing each pedal and each toe brake in turn:
+Checked on a real unit (model J-U0005) on macOS + Chrome, pressing each pedal and each toe brake in turn. The whole
+axis map is now seen on real pedals:
 
 - **X = left toe brake** (pressed with the left foot): released = 0, fully pressed = 127.
 - **Y = right toe brake** (pressed with the right foot): released = 0, fully pressed = 127.
 - **Rz = rudder:** center = 256, **right pedal pushed fully forward = 511**, **left pedal pushed fully forward = 0**.
+
+- **Both toe brakes swept their full travel in the demo:** X (left) and Y (right) each went 0..127 and came back
+  to 0. The brake nose dip shows on each brake, deeper with both.
+- **The demo follows the right way:** the right pedal turns the 3D nose wheel and rudder right, the left pedal left.
+  Rz swept the full 0..511 and came back to 256 at rest.
+- **Reports are sent only when something changes:** a session of 1904 reports had 1904 with a change. Nothing is
+  sent while the pedals are held still, and nothing periodic. So the page knows nothing until a pedal first moves
+  (the demo says "Move a pedal to begin"), and anything timed, like the calibration's "hold still for half a second",
+  is measured from the last report, not by counting reports. The pretend pedals behave the same way.
 
 So the rudder value is `(Rz - 256) / 255`, positive = right pedal forward = nose (yaw) right, and neither brake is
 inverted. These are the library's defaults (`DEFAULT_AXES` and `DEFAULT_CALIBRATION`); the calibration options stay,
@@ -113,8 +125,7 @@ center reads as 0.)
 
 ## Not confirmed yet
 
-- **Whether the pedals send a report as soon as they are opened**, so the page knows their position before anything
-  moves. (The pretend pedals do; real ones may only report changes.)
+- **Whether the pedals send anything at all when opened.** Probably not, since they report only on change.
 - **The Gamepad API axis numbers.** The guess for Chromium on macOS and Windows is X = `axes[0]`, Y = `axes[1]`,
   Rz = `axes[5]`; on Linux, Rz = `axes[2]`.
 - **Windows and Linux.** Only macOS + Chrome has been used.
@@ -122,14 +133,15 @@ center reads as 0.)
 ### What to try next with the real pedals
 
 1. Open the [demo](https://lewismoten.github.io/avioweave-rudder-pedals/) in Chrome (or Edge), click **Connect
-   pedals** and pick them. Before touching anything, look at the raw line under the 3D view: if it already shows
-   numbers, the pedals report on open; if it says "no report yet" until a pedal moves, they don't.
-2. Push the right pedal forward: the 3D rudder and nose wheel should swing right. Press each toe brake: its own wheel
-   should light in the wheels picture, and the nose should dip a little.
-3. Press **Copy report** and send the text (browser, ids, description, last 20 reports, smallest and largest seen).
-4. Click **Forget**, then **Use as game controller**, push a pedal, and **Copy report** again: that shows whether the
-   Gamepad API axis numbers are right.
-5. Optional: the **Calibration helper** (five steps) should say "This matches the library default".
+   pedals** and pick them. The raw line says "Move a pedal to begin" until the first report.
+2. Press **Start** under **Calibration** and follow the instructions; each step moves on by itself (press the left
+   toe brake all the way, the right toe brake, full left pedal, full right pedal, then let go). The result should say
+   the axes and directions match the defaults. Press **Save**.
+3. Watch the wheels picture's yellow arrow: it should curve left with left pedal or more left brake, right for the
+   opposite, and get short and straight with both brakes fully pressed.
+4. Press **Copy report** and send the text.
+5. Optional: click **Forget**, then **Use as game controller**, push a pedal, and **Copy report** again: that shows
+   whether the Gamepad API axis numbers are right.
 
 ## About the name
 
@@ -149,6 +161,20 @@ printed model J-U0005.
 
 Other rudder pedals are a different product with other ids and other reports; they are not covered.
 
+### Only the pedals (and why other devices show up)
+
+A browser remembers which USB devices a web *site* may use, not which page. All AvioWeave demos and the USB tester
+live on the same site, so a yoke, throttle or panel allowed on one of them comes back here too (WebHID's
+`getDevices()` and its plug-in event list them). Version 0.1.0 opened whatever came back and read a yoke's 10-byte
+report as if it were pedals. Since 0.1.1 the library opens **only USB 06A3:0763**:
+
+- The chooser lists only the pedals.
+- Other remembered devices are skipped: never opened or decoded, and left allowed so their own demos keep working
+  (the demo's log names each one it skipped). **Forget** forgets only the pedals.
+- With the opt-in `otherPedals: true` (demo: `?other=1`) the chooser lists any joystick, and only a device whose
+  report layout is exactly the pedals' is accepted. Anything else picked there is not opened, and the page says
+  "This is <name>, not the rudder pedals. Click Forget and pick the pedals." with a **Forget** button next to it.
+
 ## Try the demo
 
 <https://lewismoten.github.io/avioweave-rudder-pedals/> (or serve this folder with any static web server and open
@@ -164,9 +190,12 @@ Other rudder pedals are a different product with other ids and other reports; th
   little on its strut, like a real airplane. The view is realistic by default; **teaching aids** swings the rudder
   further and glows a red ring around each braked wheel. **View** switches between front left, from behind (best for
   the rudder) and at the nose wheel. No text is drawn over the 3D view.
-- **Wheels from above**: the nose wheel turns, each main wheel lights red with its brake, and an arrow shows which way
-  the airplane would turn if it were rolling (from the nose wheel and from differential braking). The 3D model has
-  no ground movement, so the turn is only shown here.
+- **Wheels from above**: the nose wheel turns, each main wheel lights red with its brake, and a yellow arrow ahead of
+  the nose curves toward where the airplane would go if it were rolling: left with left rudder and/or more left
+  brake than right, right for the opposite, curving more with more rudder plus brake difference (they add, or
+  cancel when they disagree). It is straight only with the rudder centered and the brakes equal, and short as well
+  as straight with both brakes full (stopping). The 3D model has no ground movement, so the turn is only drawn here
+  (`arrowPath` in `demo/wheels-picture.js`).
 - **Raw line, table and log**: the last report's bytes and numbers, the smallest and largest number seen on each
   axis, and what each axis drives. **Copy report** copies all of it as text.
 - **Settings**: rudder deadzone, invert each control, swap the brakes.
@@ -180,13 +209,29 @@ step. To update: bump the tag in `package.json`, `npm install`, `npm run sync-ha
 [three.js](https://threejs.org/) (MIT license, copied unchanged into `demo/vendor/three.module.min.js`, release
 r170, with its license in `demo/vendor/three-LICENSE`). The library in `src/` has no dependencies.
 
-### Calibration helper
+### Calibration (automatic)
 
-Five steps, each read while you hold the pedals still and press **Next**: feet off, left pedal fully forward, right
-pedal fully forward, left toe brake fully down, right toe brake fully down. From those five readings
-(`calibrationFromSteps` in the library) it works out the rudder's ends and center, which way it runs, which raw axis
-each toe brake moves, and each brake's released and pressed numbers. **Apply** puts it to use until the page
-reloads; **Reset** goes back to the starting calibration. With the pretend pedals, the helper moves them for you.
+Press **Start** and follow one instruction at a time; there is no Next button:
+
+1. Press the LEFT toe brake all the way down.
+2. Press the RIGHT toe brake all the way down.
+3. Push the LEFT pedal all the way forward (full left rudder).
+4. Push the RIGHT pedal all the way forward (full right rudder).
+5. Let go of everything and keep your feet still.
+
+A live bar shows the number being watched, the smallest to largest seen in this step, and a small "holding still"
+meter. A step finishes by itself once the number has traveled most of the way and then either **holds near the end
+for half a second** or **comes back** after its farthest point (for a unit that never quite reaches the end). The
+last step reads the rudder's center and the brakes' rest once half a second passes with no new report. Because the
+pedals report only on change, all of this is timed from the last report. If nothing moves for 10 seconds, the step
+says "No movement seen. Is this the right device?" and keeps watching. **Back**, **Skip** (keep the default for
+that step) and **Cancel** are there throughout.
+
+The brake steps don't assume which axis is which: they watch X and Y and take the one that moves, so swapped or
+inverted brakes calibrate correctly. At the end a small table shows the defaults next to what was measured.
+**Save** uses it and remembers it in this browser; **Reset** goes back to the defaults (and forgets a saved one).
+The logic is `createAutoCalibration` in `src/auto-calibration.js`, plain functions with no timers of their own: the
+page feeds it every report and calls `tick()` every 100 ms. With the pretend pedals, the demo moves them for you.
 
 ## Install
 
@@ -226,14 +271,18 @@ Unplug the pedals and plug them back in: the browser tells the page, and the lib
 ## API in short
 
 **`new RudderPedals(options)`** finds pedals. Options: `calibration` and `axes` (applied to every set that connects),
-`filters` (extra WebHID filters), `hid` and `gamepads` (for tests; default the browser's), `gamepadMatch`,
+`otherPedals` (see Only the pedals; default false), `hid` and `gamepads` (for tests; default the browser's), `gamepadMatch`,
 `keepReports` (recent reports kept, default 20).
 
 - `connect()` shows the chooser (call it from a click) and resolves with a `PedalDevice`.
 - `reconnect()` reopens every set the site is already allowed to use.
 - `useGamepad()` / `stopGamepad()`: the fallback (see Browser support).
-- `forget(device)`, `forgetAll()`: disconnect and drop the browser's permission.
-- `devices`: the connected sets. Events `connect`, `disconnect` (both `{ device }`), `error` (`{ message }`).
+- `forget(device)`, `forgetAll()`: disconnect and drop the browser's permission (pedals only; other devices the
+  site may use are left alone). `accepts(hidDevice)`: would this finder open it.
+- `devices`: the connected sets. Events `connect`, `disconnect` (both `{ device }`), `error` (`{ message }`),
+  `wrongdevice` (`{ hidDevice, name, id, message, remembered, forget() }`: a device that is not the pedals, never
+  opened; `remembered` true = it came from the browser's memory, false = it was picked in the chooser). connect()
+  rejects with a `WrongDeviceError` when only such a device was picked.
 - `RudderPedals.support()` -> `{ hid, gamepad, secure }`.
 
 **`PedalDevice`**, one set of pedals:
@@ -277,12 +326,15 @@ These defaults are what the real pedals read (see Seen on real pedals).
 
 Pure helpers (no device needed): `unpackReport`, `packReport`, `toHex`, `rudderValue`, `brakeValue`, `pedalValues`,
 `rawFor` (the inverse), `normCalibration`, `normAxes`, `calibrationFromSeen` (from the seen ranges),
-`calibrationFromSteps` (the helper's five readings), `describeDevice`, `layoutProblems` (warns when a unit
+`calibrationFromSteps` (five readings taken by hand), `createAutoCalibration` and `autoResult` (the automatic
+calibration), `describeDevice`, `layoutProblems` (warns when a unit
 describes a different layout), `rawFromGamepad`. Constants: `PEDALS_VENDOR_ID`, `PEDALS_PRODUCT_ID`,
 `PEDALS_FILTERS`, `PEDALS_COLLECTIONS`, `FIELDS`, `RAW_MAX`, `DEFAULT_CALIBRATION`, `DEFAULT_AXES`,
 `GAMEPAD_AXIS_INDEX`.
 
-**Pretend pedals for tests:** `createMockPedals(n)` returns `{ hid, gamepads, devices }`. Pass `hid` and `gamepads` to
+**Pretend pedals for tests:** `createMockPedals(n)` returns `{ hid, gamepads, devices, addDevice }`. Like real ones
+they report only on change (`reportOnOpen: true` to send one on open); `addDevice(OTHER_JOYSTICK, { granted: true })`
+adds a non-pedal joystick the browser "remembers". Pass `hid` and `gamepads` to
 `RudderPedals`; move them with `devices[0].set({ rudder: 0.5, leftBrake: 1 })` or `setRaw({ x, y, rz })`; test
 reconnecting with `unplug()` and `plug()`; `showGamepads(true)` lists them as game controllers.
 
@@ -305,7 +357,8 @@ last reports, and sends events only when something changed (identical reports ar
 `src/rudder-pedals.js` opens devices (chooser, reconnect, plug-in events, Gamepad polling). `src/descriptor.js` holds
 the ids and the description, prints any device's description and warns when a unit's layout differs from the one
 above (the report is still read, and the log asks for a Copy report). `src/gamepad.js` is the fallback's axis map,
-`src/report-text.js` the Copy report, `src/mock.js` the pretend pedals.
+`src/report-text.js` the Copy report, `src/auto-calibration.js` the automatic calibration, `src/mock.js` the
+pretend pedals.
 
 Demo files: `index.html`, `demo/main.js` (wiring), `demo/pedals-picture.js`, `demo/wheels-picture.js`,
 `demo/scene3d.js` (the 3D view), `demo/style.css`.
@@ -346,13 +399,16 @@ description came from the real unit through the browser.
 
 ```sh
 npm test                                   # = node --test test/*.test.mjs: bit unpacking at every field edge,
-                                           # calibration and deadzone math, the library against the pretend pedals
-                                           # (events, reconnect, read-only, Gamepad fallback, Copy report), and the
-                                           # vendored hangar matching the installed package
+                                           # calibration and deadzone math, the automatic calibration against
+                                           # simulated report streams (normal sweep, jitter, slow press, no movement,
+                                           # change-only like the real pedals), the library against the pretend
+                                           # pedals (events, reconnect, only-the-pedals with a remembered yoke and
+                                           # throttle, read-only, Gamepad fallback, Copy report), and the vendored
+                                           # hangar matching the installed package
 node test/browser-demo.mjs URL [shotsdir]  # the demo page with Playwright and the pretend pedals: 3D rudder and
-                                           # nose wheel angles, brake dip, wheels picture, calibration helper, Copy
-                                           # report, Gamepad path, reconnect, no scrolling at 1440x760 and 1280x700,
-                                           # nothing over the 3D view; screenshots into shotsdir
+                                           # nose wheel angles, brake dip, wheels picture, the automatic calibration,
+                                           # the wrong-device message, Copy report, Gamepad path, reconnect, no
+                                           # scrolling at 1440x760 and 1280x700, nothing over the 3D view
 ```
 
 The browser test needs Playwright; it uses `require`, so `NODE_PATH=<folder with playwright>` works.

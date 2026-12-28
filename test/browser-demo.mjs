@@ -62,7 +62,12 @@ await ready();
 check('3D view built (WebGL)', await page.evaluate(() => !!window.demo.view3d));
 check('pretend sliders hidden before connecting', !(await page.isVisible('#pretend')));
 await page.click('#tryMock');
-await page.waitForFunction(() => window.demo.active && window.demo.active.raw);
+await page.waitForFunction(() => window.demo.active);
+await frame();
+check('before anything moves: "Move a pedal to begin", no stale numbers', (await page.textContent('#raw')) === 'Move a pedal to begin.' && await page.evaluate(() => window.demo.active.raw === null));
+await page.evaluate(() => window.demo.mock.devices[0].setRaw({ rz: 257 }));   // a first tiny movement
+await page.evaluate(() => window.demo.mock.devices[0].setRaw({ rz: 256 }));
+await page.waitForFunction(() => window.demo.active.raw);
 check('pretend pedals connected through the library', await page.evaluate(() => window.demo.active.source === 'hid' && window.demo.active.info.vendorId === 0x06a3));
 check('pretend sliders visible', await page.isVisible('#pretend'));
 check('descriptor logged on connect', (await page.textContent('#log')).includes('bits 14-22: 1x9 bits, Rz (0x00010035), logical 0..511'));
@@ -81,6 +86,10 @@ s = await render(12);
 check('3D rudder swings right 25 degrees', near(s.rudderDeg, 25, 0.5), s.rudderDeg);
 check('3D nose wheel steers right 25 degrees', near(s.steerDeg, 25, 0.5), s.steerDeg);
 check('wheels picture: would turn right', (await page.textContent('#turnText')).includes('turn right'));
+const arrowR = await page.evaluate(() => window.demo.arrow);
+check('arrow curves right with right rudder', arrowR.headingDeg > 40 && arrowR.points.at(-1)[0] > arrowR.points[0][0] + 20, JSON.stringify(arrowR.points.at(-1)));
+const yellowAt = ([x, y]) => page.evaluate(([x, y]) => { const d = document.getElementById('wheelsPic').getContext('2d').getImageData(Math.round(x), Math.round(y), 1, 1).data; return d[0] > 200 && d[1] > 160 && d[2] < 140; }, [x, y]);
+check('arrow drawn along its curved path (yellow pixels at its middle)', await yellowAt(arrowR.points[12]));
 await page.screenshot({ path: `${out}/1440-right-rudder.png` });
 
 await setSlider('#sRudder', -50);
@@ -88,6 +97,10 @@ v = await vals();
 check('slider -50 -> rudder about -0.5', near(v.rudder, -0.5, 0.01), v.rudder);
 s = await render(12);
 check('3D rudder and nose wheel follow to the left', near(s.rudderDeg, -12.5, 0.6) && near(s.steerDeg, -12.5, 0.6), JSON.stringify(s));
+const arrowL = await page.evaluate(() => window.demo.arrow);
+check('arrow curves left with left rudder (path changed)', arrowL.headingDeg < -15 && arrowL.points.at(-1)[0] < arrowL.points[0][0] - 8 && JSON.stringify(arrowL.points) !== JSON.stringify(arrowR.points), JSON.stringify(arrowL.points.at(-1)));
+check('left arrow drawn along its path', await yellowAt(arrowL.points[18]));
+await page.screenshot({ path: `${out}/1440-left-rudder.png` });
 
 // spring back on pointer release
 await page.$eval('#sRudder', (el) => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })));
@@ -101,11 +114,15 @@ check('left toe -> leftBrake 1, right 0', v.leftBrake === 1 && v.rightBrake === 
 s = await render(20);
 check('braking dips the nose a little (about 0.6 deg with one brake)', near(s.dipDeg, -0.6, 0.1), s.dipDeg);
 check('differential brake: would turn left', (await page.textContent('#turnText')).includes('turn left'));
-const wheelPx = await page.evaluate(() => [...document.getElementById('wheelsPic').getContext('2d').getImageData(120 - 52, 150, 1, 1).data]);
+check('arrow curves left with more left brake', await page.evaluate(() => window.demo.arrow.headingDeg < -40));
+const wheelPx = await page.evaluate(() => [...document.getElementById('wheelsPic').getContext('2d').getImageData(74, 204, 1, 1).data]);
 check('wheels picture: left main wheel red', wheelPx[0] > 200 && wheelPx[1] < 80, wheelPx.join(','));
 await setSlider('#sRight', 100);
 s = await render(20);
 check('both brakes: nose dips about 1.2 deg, no turn', near(s.dipDeg, -1.2, 0.1) && (await page.textContent('#turnText')).includes('straight'), s.dipDeg);
+const arrowStop = await page.evaluate(() => window.demo.arrow);
+check('both brakes full: arrow straight and short', arrowStop.straight && arrowStop.length < 35 && arrowStop.points.at(-1)[0] === arrowStop.points[0][0], JSON.stringify(arrowStop.length));
+await page.screenshot({ path: `${out}/1440-both-brakes.png` });
 await page.check('#teaching');
 s = await render(4);
 check('teaching aids: demo mode and both brake rings glow', s.mode === 'demo' && s.rings.left > 0.9 && s.rings.right > 0.9, JSON.stringify(s.rings));
@@ -144,14 +161,51 @@ check('deadzone slider sets the library deadzone', await page.evaluate(() => win
 await page.evaluate(() => window.demo.mock.devices[0].setRaw({ rz: 280 })); await frame();
 check('inside the 10% deadzone the rudder reads 0', (await vals()).rudder === 0);
 
-// calibration helper (the pretend pedals are moved by the helper itself)
+// automatic calibration: no Next button; the page moves the pretend pedals and each step advances by itself
 await page.click('#calReset');
+check('no Next button any more', (await page.$('#calNext')) === null);
 await page.click('#calStart');
-for (let i = 0; i < 5; i++) { await frame(); await page.click('#calNext'); }
+check('calibration step 1: one instruction, live bar, Back/Skip/Cancel', (await page.textContent('#calStep')).includes('Press the LEFT toe brake all the way down.')
+  && await page.isVisible('#calBar') && await page.isVisible('#calSkip') && await page.isVisible('#calCancel') && !(await page.isVisible('#calStart')));
+await page.waitForFunction(() => window.demo.cal.auto.state.value > 100);
+await page.screenshot({ path: `${out}/1440-calibration-step1.png` });
+check('live bar shows the min/max seen', /\d+ \(0\.\.\d+\)/.test(await page.textContent('#calVal')), await page.textContent('#calVal'));
+const steps = [];
+await page.waitForFunction(() => window.demo.cal.auto.state.done, null, { timeout: 30000, polling: 50 }).catch(() => {});
+steps.push(...(await page.evaluate(() => Object.keys(window.demo.cal.auto.captures))));
+check('all five steps advanced on their own', steps.join(',') === 'leftBrake,rightBrake,rudderLeft,rudderRight,release', steps.join(','));
+await frame();
 const calText = await page.textContent('#calStep');
-check('calibration helper finishes with findings', calText.includes('Left toe brake moves X') && calText.includes('matches the library default'), calText.slice(0, 160));
-await page.click('#calApply');
-check('calibration applied', await page.evaluate(() => window.demo.active.calibration.leftBrake.max === 127 && window.demo.active.axes.leftBrake === 'x'));
+check('result: matches the defaults, Save shown', calText.includes('match the defaults') && await page.isVisible('#calSave') && await page.isVisible('#calResult'), calText.slice(0, 120));
+const rowsText = await page.textContent('#calRows');
+check('result table: default vs measured for the rudder and both brakes', /Rudder.*Rz 0 \/ 256 \/ 511.*Left brake.*Right brake/s.test(rowsText), rowsText);
+await page.screenshot({ path: `${out}/1440-calibration-result.png` });
+await layoutCheck('1440x760 with the calibration result');
+await page.click('#calSave');
+check('Save applies and remembers it', await page.evaluate(() => window.demo.active.axes.leftBrake === 'x' && !!localStorage.getItem('avioweave-rudder-pedals.calibration')));
+// Back and Skip and Cancel
+await page.click('#calStart');
+await page.waitForFunction(() => window.demo.cal.auto.state.step === 1, null, { timeout: 15000, polling: 50 });
+await page.click('#calBack');
+check('Back returns to step 1', await page.evaluate(() => window.demo.cal.auto.state.step === 0));
+await page.click('#calSkip');
+check('Skip moves on', await page.evaluate(() => window.demo.cal.auto.state.step >= 1));
+await page.click('#calCancel');
+check('Cancel stops and changes nothing', (await page.textContent('#calStep')).includes('Cancelled') && !(await page.isVisible('#calBar')));
+// no movement: the hint (timeout shortened for the test; the default is 10 s)
+await page.waitForTimeout(700);
+await page.evaluate(() => { window.demo.calOptions = { timeoutMs: 1200 }; window.demo.mock.devices[0].setRaw({ x: 0, y: 0, rz: 256 }); });
+await page.uncheck('#springBack');
+await page.evaluate(() => { document.getElementById('pretend').hidden = true; });   // stop the page moving the pretend pedals
+await page.click('#calStart');
+await page.waitForFunction(() => window.demo.cal.auto.state.hint, null, { timeout: 15000, polling: 100 });
+check('no movement for the timeout: hint shown', (await page.textContent('#calStep')).includes('No movement seen. Is this the right device?'));
+await page.screenshot({ path: `${out}/1440-calibration-no-movement.png` });
+await page.click('#calCancel');
+await page.evaluate(() => { document.getElementById('pretend').hidden = false; window.demo.calOptions = null; });
+await page.check('#springBack');
+await page.click('#calReset');
+check('Reset drops the saved calibration', await page.evaluate(() => !localStorage.getItem('avioweave-rudder-pedals.calibration')));
 
 // Copy report
 await page.evaluate(() => { const m = window.demo.mock.devices[0]; m.setRaw({ rz: 0 }); m.setRaw({ rz: 511 }); m.setRaw({ rz: 256 }); });
@@ -160,7 +214,7 @@ await page.waitForFunction(() => window.demo.lastReport.length > 0);
 const report = await page.evaluate(() => window.demo.lastReport);
 let clip = '';
 try { clip = await page.evaluate(() => navigator.clipboard.readText()); } catch { /* clipboard not readable here */ }
-for (const want of ['AvioWeave Rudder Pedals 0.1.0 report', 'Browser: Mozilla', 'vendor 0x06a3 product 0x0763', 'bits 0-13: 2x7 bits, X (0x00010030), Y (0x00010031), logical 0..127', 'Rz 0..511 (of 0..511)', 'Last 20 reports', 'calibration helper:']) {
+for (const want of [`AvioWeave Rudder Pedals ${await page.evaluate(() => window.demo.version)} report`, 'Browser: Mozilla', 'vendor 0x06a3 product 0x0763', 'bits 0-13: 2x7 bits, X (0x00010030), Y (0x00010031), logical 0..127', 'Rz 0..511 (of 0..511)', 'Last 20 reports']) {
   check(`Copy report has "${want}"`, report.includes(want));
 }
 check('Copy report reached the clipboard', clip === report || clip === '', clip ? 'read back' : 'clipboard not readable (skipped)');
@@ -196,11 +250,54 @@ v = await vals();
 check('Gamepad path: values from axes 0/1/5', v.rudder === -1 && v.rightBrake === 1 && v.leftBrake === 0, JSON.stringify(v));
 check('Gamepad path logged as not confirmed', (await page.textContent('#log')).includes('not confirmed'));
 
+// ---------------- wrong devices: a yoke remembered from another demo on this site is never opened
+await page.setViewportSize({ width: 1440, height: 760 });
+await page.goto(base + '?mock=1&yoke=1');
+await ready();
+await page.waitForFunction(() => document.getElementById('log').textContent.includes('ignored'));
+check('remembered yoke ignored at load, not opened', await page.evaluate(() => window.demo.mock.devices[1].counts.open === 0 && window.demo.active === null));
+check('log explains it is left alone', (await page.textContent('#log')).includes('ignored "Pretend Yoke" (1234:5678): not the rudder pedals'));
+check('no wrong-device banner for a remembered device', !(await page.isVisible('#wrongDevice')));
+await page.click('#connect');
+await page.waitForFunction(() => window.demo.active);
+await page.evaluate(() => window.demo.mock.devices[0].setRaw({ rz: 257 }));
+await page.waitForFunction(() => window.demo.active.raw);
+check('Connect then opens only the pedals', await page.evaluate(() => window.demo.active.info.vendorId === 0x06a3 && window.demo.mock.devices[1].counts.open === 0));
+await page.click('#forgetAll');
+check('Forget leaves the yoke allowed (it belongs to another demo)', await page.evaluate(async () => (await window.demo.mock.hid.getDevices()).map((d) => d.productName).join() === 'Pretend Yoke'));
+// opt-in other-pedals mode, and the user picks the yoke in the chooser
+await page.goto(base + '?mock=1&yoke=1&other=1');
+await ready();
+await page.evaluate(() => { window.demo.mock.pickOnly = window.demo.mock.devices[1]; });
+await page.click('#connect');
+await page.waitForSelector('#wrongDevice:not([hidden])');
+check('picked yoke: plain message with a Forget button', (await page.textContent('#wrongText')) === 'This is "Pretend Yoke", not the rudder pedals. Click Forget and pick the pedals.' && await page.isVisible('#wrongForget'));
+check('picked yoke: never opened or decoded', await page.evaluate(() => window.demo.mock.devices[1].counts.open === 0 && window.demo.active === null) && (await page.textContent('#raw')) === 'no pedals connected');
+await render(2);
+await layoutCheck('1440x760 with the wrong-device message');
+await page.screenshot({ path: `${out}/1440-wrong-device.png` });
+await page.setViewportSize({ width: 1280, height: 700 });
+await page.waitForTimeout(300);
+await render(2);
+await layoutCheck('1280x700 with the wrong-device message');
+await page.screenshot({ path: `${out}/1280-wrong-device.png` });
+await page.click('#wrongForget');
+check('Forget drops the yoke and hides the message', !(await page.isVisible('#wrongDevice')) && await page.evaluate(async () => (await window.demo.mock.hid.getDevices()).length === 0));
+await page.evaluate(() => { window.demo.mock.pickOnly = window.demo.mock.devices[0]; });
+await page.click('#connect');
+await page.waitForFunction(() => window.demo.active);
+await page.evaluate(() => window.demo.mock.devices[0].setRaw({ rz: 257 }));
+await page.waitForFunction(() => window.demo.active.raw);
+check('then picking the pedals works', await page.evaluate(() => window.demo.active.info.vendorId === 0x06a3));
+await page.setViewportSize({ width: 1440, height: 760 });
+
 // ---------------- Connect button with ?mock=1, then flat mode, then phone width
 await page.goto(base + '?mock=1');
 await ready();
 await page.click('#connect');
-await page.waitForFunction(() => window.demo.active && window.demo.active.raw);
+await page.waitForFunction(() => window.demo.active);
+await page.evaluate(() => window.demo.mock.devices[0].setRaw({ rz: 257 }));
+await page.waitForFunction(() => window.demo.active.raw);
 check('?mock=1: Connect opens the pretend pedals', await page.evaluate(() => window.demo.active.info.productName.includes('pretend')));
 await page.goto(base + '?flat=1');
 await page.waitForTimeout(500);

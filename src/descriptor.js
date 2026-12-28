@@ -22,6 +22,8 @@ export const PEDALS_VENDOR_ID = 0x06a3;
 export const PEDALS_PRODUCT_ID = 0x0763;
 /** WebHID chooser filter: only these pedals are listed. */
 export const PEDALS_FILTERS = [{ vendorId: PEDALS_VENDOR_ID, productId: PEDALS_PRODUCT_ID }];
+/** With the opt-in otherPedals mode, the chooser also lists any joystick (Generic Desktop / Joystick). */
+export const OTHER_PEDALS_FILTERS = [{ usagePage: 0x01, usage: 0x04 }];
 /** The name the real unit reports. */
 export const PEDALS_PRODUCT_NAME = 'Saitek Pro Flight Rudder Pedals';
 

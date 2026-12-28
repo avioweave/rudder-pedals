@@ -10,7 +10,7 @@ h1 small, h3 small { color: #8b949e; font-weight: 400; }
 button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid #3a4048; background: #21262d; color: #e6edf3; cursor: pointer; }
 button:hover:not(:disabled) { background: #30363d; }
 button:disabled { opacity: 0.45; cursor: default; }
-#connect { background: #ffd166; color: #000; border-color: #ffd166; font-weight: 700; }
+#connect, #calSave { background: #ffd166; color: #000; border-color: #ffd166; font-weight: 700; }
 a { color: #79c0ff; }
 select { font: inherit; font-size: 13px; background: #21262d; color: #e6edf3; border: 1px solid #3a4048; border-radius: 4px; }
 .hint { color: #8b949e; font-size: 13px; }
@@ -36,6 +36,20 @@ canvas.pic { height: var(--pic-h); width: calc(var(--pic-h) * 1.6); max-width: 1
 .pretend input[type=range] { width: 110px; vertical-align: middle; }
 .calstep { margin: 0 0 6px; font-size: 13px; min-height: 2.8em; color: #c9d1d9; }
 .calstep b { color: #ffd166; }
+.calbar { display: grid; grid-template-columns: 2.2em 1fr 7.8em 46px; gap: 8px; align-items: center; margin: 0 0 6px; font: 12px ui-monospace, monospace; color: #c9d1d9; }
+.calbar .axis { font-weight: 700; color: #ffd166; }
+.calbar .track { position: relative; height: 16px; background: #161b22; border: 1px solid #3a4048; border-radius: 4px; }
+.calbar .seen { position: absolute; top: 3px; bottom: 3px; background: #6e7681; border-radius: 2px; }
+.calbar .now { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: #ffd166; border-radius: 1px; }
+.calbar .hold { height: 8px; background: #161b22; border: 1px solid #3a4048; border-radius: 4px; overflow: hidden; }
+.calbar .hold i { display: block; height: 100%; width: 0; background: #7ee787; }
+.calstep .hint { display: block; color: #ff8a70; }
+.calresult { border-collapse: collapse; font-size: 12px; margin: 0 0 6px; width: 100%; }
+.calresult th, .calresult td { text-align: left; padding: 1px 8px 1px 0; border-bottom: 1px solid #21262d; font-variant-numeric: tabular-nums; }
+.calresult th { color: #8b949e; font-weight: 500; }
+.calresult td.diff { color: #ffd166; }
+.wrong { color: #ffd166; font-size: 13px; font-weight: 600; }
+.wrong button { margin-left: 4px; background: #ffd166; color: #000; border-color: #ffd166; font-weight: 700; }
 .settings { margin-top: 6px; font-size: 12px; color: #c9d1d9; }
 .settings input[type=range] { width: 90px; vertical-align: middle; }
 

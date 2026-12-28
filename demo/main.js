@@ -4,7 +4,7 @@
 //
 // Address options: ?mock=1 puts pretend pedals behind the Connect button (same code path as real pedals);
 // ?flat=1 skips the 3D view.
-import { RudderPedals, createMockPedals, calibrationFromSteps, rawFor, FIELDS, VERSION } from '../src/index.js';
+import { RudderPedals, createMockPedals, createAutoCalibration, OTHER_JOYSTICK, rawFor, FIELDS, VERSION } from '../src/index.js';
 import { drawPedals } from './pedals-picture.js';
 import { drawWheels, turnOf } from './wheels-picture.js';
 
@@ -47,7 +47,7 @@ function drawNow() {
   demo.draws++;
   const v = values(), d = demo.active;
   drawPedals($('pedalsPic'), v, { dim: !d });
-  const turn = drawWheels($('wheelsPic'), v);
+  const arrow = demo.arrow = drawWheels($('wheelsPic'), v), turn = arrow.turn;
   demo.view3d?.set(v);
   const pct = (x) => `${Math.round(x * 100)}%`;
   const bar = $('mRudder').firstElementChild;
@@ -63,7 +63,7 @@ function drawNow() {
   $('turnText').textContent = Math.abs(turn) > 0.04
     ? `Rolling, it would turn ${side(turn)} (${why.join(', ')}).`
     : (v.leftBrake > 0.02 ? 'Both brakes even: it would slow down straight.' : 'Wheels from above: no turn.');
-  $('raw').textContent = d ? `${d.rawLine}   ${d.stats.reports} reports` : 'no report yet';
+  $('raw').textContent = !d ? 'no pedals connected' : d.raw ? `${d.rawLine}   ${d.stats.reports} reports` : 'Move a pedal to begin.';
   $('raw').title = $('raw').textContent;
   const rows = FIELDS.map((f) => {
     const s = d?.seen[f.key] || {}, now = d?.raw?.[f.key];
@@ -76,7 +76,25 @@ function drawNow() {
 
 // ---------- connecting
 function setStatus(text, ok = false) { $('status').textContent = text; $('status').classList.toggle('ok', ok); }
+// a device that is not the pedals: never decoded; say what it is and offer to forget it
+let wrongNow = null;
+function showWrong(w) {
+  wrongNow = w;
+  $('wrongText').textContent = w.message;
+  $('wrongDevice').hidden = false; $('status').hidden = true;
+  log(`not the pedals: "${w.name}" (${w.id}) was not opened`);
+}
+function hideWrong() { wrongNow = null; $('wrongDevice').hidden = true; $('status').hidden = false; }
+$('wrongForget').onclick = async () => {
+  const w = wrongNow; if (!w) return;
+  await w.forget();
+  log(`forgot "${w.name}" (${w.id}); now pick the pedals`);
+  hideWrong();
+  setStatus('Click Connect pedals and pick the rudder pedals.');
+};
 function attach(d) {
+  hideWrong();
+  if (d.source === 'hid') applySaved(d);
   demo.active = d;
   const name = d.info.productName || 'pedals';
   setStatus(`${name} connected (${d.source === 'hid' ? 'WebHID' : 'game controller'}).`, true);
@@ -100,30 +118,46 @@ function makeFinder(o) {
   const f = new RudderPedals(o);
   f.addEventListener('connect', (e) => attach(e.detail.device));
   f.addEventListener('error', (e) => log(`error: ${e.detail.message}`));
+  f.addEventListener('wrongdevice', (e) => {
+    const w = e.detail;
+    // Remembered devices come from other AvioWeave demos on this same site (the browser keeps permissions per site):
+    // leave them alone, so those demos keep working. A device picked here gets the message and a Forget button.
+    if (w.remembered) log(`ignored "${w.name}" (${w.id}): not the rudder pedals. The browser remembers it from another page on this site; it is left alone.`);
+    else showWrong(w);
+  });
   demo.finders.push(f);
   return f;
 }
+// ?yoke=1 (with pretend pedals): the browser also "remembers" a pretend yoke, as if allowed on another demo
 function mockBus() {
-  if (!demo.mock) demo.mock = createMockPedals(1);
+  if (!demo.mock) {
+    demo.mock = createMockPedals(1);
+    if (params.get('yoke') === '1') demo.mock.addDevice({ ...OTHER_JOYSTICK, productName: 'Pretend Yoke' }, { granted: true });
+  }
   return demo.mock;
 }
+// ?other=1: opt-in "other pedals" mode: the chooser lists any joystick; only the pedals' exact layout is accepted
+const otherPedals = params.get('other') === '1';
 
 const useMockBehindConnect = params.get('mock') === '1';
 let finder = null, mockFinder = null;
-if (useMockBehindConnect) { const bus = mockBus(); finder = mockFinder = makeFinder({ hid: bus.hid, gamepads: bus.gamepads }); }
-else finder = makeFinder({});
+if (useMockBehindConnect) { const bus = mockBus(); finder = mockFinder = makeFinder({ hid: bus.hid, gamepads: bus.gamepads, otherPedals }); }
+else finder = makeFinder({ otherPedals });
 demo.finder = finder;
 if (!support.hid && !useMockBehindConnect) { $('noHid').hidden = false; $('connect').disabled = true; }
 if (!support.gamepad) $('useGamepad').hidden = true;
 
 $('connect').onclick = async () => {
-  try { await finder.connect(); } catch (err) { if (err.name !== 'NotFoundError') log(`connect failed: ${err.message}`); else log('no pedals picked'); }
+  try { await finder.connect(); } catch (err) {
+    if (err.name === 'WrongDeviceError') return;             // already shown with a Forget button
+    if (err.name !== 'NotFoundError') log(`connect failed: ${err.message}`); else log('no pedals picked');
+  }
 };
 $('tryMock').onclick = async () => {
   const bus = mockBus();
-  if (!mockFinder) mockFinder = makeFinder({ hid: bus.hid, gamepads: bus.gamepads });
+  if (!mockFinder) mockFinder = makeFinder({ hid: bus.hid, gamepads: bus.gamepads, otherPedals });
   if (mockFinder.devices.length) { log('the pretend pedals are already connected'); return; }
-  try { await mockFinder.connect(); } catch (err) { log(`pretend pedals failed: ${err.message}`); }
+  try { await mockFinder.connect(); } catch (err) { if (err.name !== 'WrongDeviceError') log(`pretend pedals failed: ${err.message}`); }
 };
 $('useGamepad').onclick = () => {
   // with pretend pedals in use, the pretend ones show up as a game controller too (same path as real ones)
@@ -133,8 +167,10 @@ $('useGamepad').onclick = () => {
 };
 $('forgetAll').onclick = async () => {
   for (const f of demo.finders) { f.stopGamepad(); await f.forgetAll(); }
-  log('forgot all pedals');
+  hideWrong();
+  log('forgot the pedals (other devices this site may use, like a yoke from another demo, are left alone)');
 };
+// at load: reopen pedals allowed before; remembered non-pedal devices are skipped (see the 'wrongdevice' listener)
 finder.reconnect().then((list) => { if (list.length) log(`reopened ${list.length} set(s) allowed before`); });
 
 // ---------- pretend sliders: move the pretend pedals (through their raw reports, like real hardware)
@@ -170,74 +206,134 @@ $('invLeft').onchange = () => { demo.active?.setCalibration({ leftBrake: { inver
 $('invRight').onchange = () => { demo.active?.setCalibration({ rightBrake: { invert: $('invRight').checked } }); redraw(); };
 $('swap').onchange = () => { if (demo.active) { demo.active.swapBrakes(); log(`brakes swapped: left = ${demo.active.axes.leftBrake.toUpperCase()}, right = ${demo.active.axes.rightBrake.toUpperCase()}`); } redraw(); };
 
-// ---------- calibration helper: five readings -> calibrationFromSteps
-const STEPS = [
-  { key: 'rest', text: 'Take your feet <b>off the pedals</b>, then press Next.', pretend: { rudder: 0, leftBrake: 0, rightBrake: 0 } },
-  { key: 'left', text: 'Push the <b>LEFT pedal all the way forward</b> and hold it there, then press Next.', pretend: { rudder: -1 } },
-  { key: 'right', text: 'Now push the <b>RIGHT pedal all the way forward</b> and hold it, then press Next.', pretend: { rudder: 1 } },
-  { key: 'leftToe', text: 'Center the pedals. Press the <b>LEFT toe brake</b> (the top of the left pedal) all the way and hold it, then press Next.', pretend: { rudder: 0, leftBrake: 1, rightBrake: 0 } },
-  { key: 'rightToe', text: 'Let go of the left one. Press the <b>RIGHT toe brake</b> all the way and hold it, then press Next.', pretend: { leftBrake: 0, rightBrake: 1 } },
-];
-function calShow() {
-  const c = demo.cal;
-  $('calNext').disabled = !c || c.step >= STEPS.length;
-  $('calApply').disabled = !c?.result;
-  if (!c) return;
-  if (c.step < STEPS.length) $('calStep').innerHTML = `Step ${c.step + 1} of ${STEPS.length}: ${STEPS[c.step].text}`;
-}
-$('calStart').onclick = () => {
-  if (!demo.active) { $('calStep').innerHTML = 'Connect the pedals first (or press <b>Try without hardware</b>).'; return; }
-  demo.cal = { step: 0, readings: {}, result: null };
-  calShow();
-  // with pretend pedals, the helper moves them for you so you can watch what each step reads
-  if (isPretend()) setPretend(STEPS[0].pretend);
+// ---------- automatic calibration: one instruction at a time; it moves on by itself (src/auto-calibration.js)
+const SAVE_KEY = 'avioweave-rudder-pedals.calibration';
+const PRETEND_TARGETS = {          // with pretend pedals, the page moves them for each step so you can watch
+  leftBrake: { leftBrake: 1, rightBrake: 0, rudder: 0 },
+  rightBrake: { leftBrake: 0, rightBrake: 1 },
+  rudderLeft: { rightBrake: 0, rudder: -1 },
+  rudderRight: { rudder: 1 },
+  release: { leftBrake: 0, rightBrake: 0, rudder: 0 },
 };
+let calTimer = 0, pretendAnim = 0, lastKey = '';
 const isPretend = () => !$('pretend').hidden;
-function setPretend(v) {
-  const m = demo.mock?.devices[0]; if (!m) return;
-  for (const [k, x] of Object.entries(v)) sliders[k].value = Math.round(x * 100);
-  pushSliders();
+const show = (ids, on) => ids.forEach((id) => { $(id).hidden = !on; });
+function animatePretend(target) {
+  clearInterval(pretendAnim);
+  const from = Object.fromEntries(Object.keys(sliders).map((k) => [k, +sliders[k].value]));
+  const to = { ...from }; for (const [k, v] of Object.entries(target)) to[k] = Math.round(v * 100);
+  let i = 0;
+  pretendAnim = setInterval(() => {
+    i++;
+    for (const k of Object.keys(sliders)) sliders[k].value = Math.round(from[k] + (to[k] - from[k]) * Math.min(1, i / 10));
+    pushSliders();
+    if (i >= 10) clearInterval(pretendAnim);
+  }, 45);
 }
-$('calNext').onclick = () => {
-  const c = demo.cal, d = demo.active;
-  if (!c || !d?.raw) return;
-  c.readings[STEPS[c.step].key] = { ...d.raw };
-  log(`calibration step ${c.step + 1}: read ${FIELDS.map((f) => `${f.usage} ${d.raw[f.key]}`).join(' ')}`);
-  c.step++;
-  if (c.step < STEPS.length) {
-    calShow();
-    if (isPretend()) setPretend(STEPS[c.step].pretend);
-    return;
+function calDraw() {
+  const c = demo.cal, st = c?.auto.state;
+  const running = !!st && !st.done && !st.cancelled, finished = !!st?.done;
+  show(['calBack', 'calSkip', 'calCancel'], running);
+  $('calBack').hidden = !(running || finished);
+  $('calSave').hidden = !finished;
+  $('calStart').hidden = running;
+  $('calStart').textContent = finished ? 'Start again' : 'Start';
+  $('calBar').hidden = !running;
+  $('calResult').hidden = !finished;
+  $('calSettings').hidden = running || finished;
+  $('calBack').disabled = running && st.step === 0;
+  if (running) {
+    $('calProgress').textContent = `step ${st.step + 1} of ${st.total}`;
+    $('calStep').innerHTML = `<b>${st.text}</b>${st.hint ? `<span class="hint">${st.hint}</span>` : ''}`;
+    const r = st.range || 1;
+    $('calAxis').textContent = { x: 'X', y: 'Y', rz: 'Rz' }[st.axis];
+    if (st.value != null) {
+      $('calSeen').style.left = `${st.min / r * 100}%`; $('calSeen').style.width = `${Math.max(0.5, (st.max - st.min) / r * 100)}%`;
+      $('calNow').style.left = `${st.value / r * 100}%`;
+      $('calVal').textContent = `${st.value} (${st.min}..${st.max})`;
+    } else { $('calVal').textContent = 'move a pedal'; $('calSeen').style.width = '0'; $('calNow').style.left = '0'; }
+    $('calHold').style.width = `${Math.round(st.hold * 100)}%`;
+    if (st.key !== lastKey) { lastKey = st.key; if (isPretend()) animatePretend(PRETEND_TARGETS[st.key]); }
+  } else if (finished) {
+    const r = c.result || (c.result = c.auto.result());
+    $('calProgress').textContent = 'done';
+    $('calStep').innerHTML = `${r.matchesDefaults ? 'Done: axes and directions match the defaults.' : '<b>Done: this differs from the defaults</b> (see Measured).'} Press <b>Save</b> to use it, or <b>Reset</b> for the defaults.`;
+    $('calRows').innerHTML = r.rows.map((row) => `<tr><td>${row.control}</td><td>${row.default}</td><td class="${row.default === row.measured ? '' : 'diff'}">${row.measured}</td></tr>`).join('');
+  } else {
+    $('calProgress').textContent = 'automatic, no Next button';
   }
-  if (isPretend()) setPretend({ rudder: 0, leftBrake: 0, rightBrake: 0 });
-  try {
-    c.result = calibrationFromSteps(c.readings);
-    $('calStep').innerHTML = `Done. ${c.result.findings.map((f) => f.replace(/</g, '&lt;')).join(' ')} Press <b>Apply</b> to use it (it also goes into Copy report).`;
-    for (const f of c.result.findings) log(`calibration: ${f}`);
-  } catch (err) {
-    $('calStep').innerHTML = `That didn't work: ${err.message} Press <b>Start</b> to try again.`;
-    log(`calibration failed: ${err.message}`);
-  }
-  calShow();
+}
+function calStop() { clearInterval(calTimer); calTimer = 0; clearInterval(pretendAnim); }
+function onCalReport(e) { demo.cal?.auto.feed(e.detail.raw, performance.now()); calDraw(); }
+$('calStart').onclick = () => {
+  const d = demo.active;
+  if (!d) { $('calStep').innerHTML = 'Connect the pedals first (or press <b>Try without hardware</b>).'; return; }
+  calStop();
+  demo.cal = { auto: createAutoCalibration(demo.calOptions || {}), device: d, result: null };
+  lastKey = '';
+  if (d.raw) demo.cal.auto.feed(d.raw, performance.now());
+  calRun();
+  log('calibration started');
+  calDraw();
 };
-$('calApply').onclick = () => {
+/** Listen to the pedals and tick the calibration until it is done or cancelled. */
+function calRun() {
+  const d = demo.cal.device;
+  d.removeEventListener('report', onCalReport);
+  d.addEventListener('report', onCalReport);
+  clearInterval(calTimer);
+  calTimer = setInterval(() => {
+    const st = demo.cal?.auto.tick(performance.now());
+    calDraw();
+    if (!st || st.done || st.cancelled) {
+      calStop();
+      if (st?.done) { const r = demo.cal.result = demo.cal.auto.result(); for (const f of r.findings) log(`calibration: ${f}`); calDraw(); }
+    }
+  }, 100);
+}
+$('calBack').onclick = () => {
+  const c = demo.cal; if (!c) return;
+  const wasDone = c.auto.state.done;
+  c.auto.back(performance.now()); c.result = null; lastKey = '';
+  if (wasDone) calRun();
+  calDraw();
+};
+$('calSkip').onclick = () => { demo.cal?.auto.skip(performance.now()); calDraw(); };
+$('calCancel').onclick = () => {
+  demo.cal?.auto.cancel(); calStop();
+  demo.cal = null; calDraw();
+  if (isPretend()) animatePretend(PRETEND_TARGETS.release);
+  $('calStep').innerHTML = 'Cancelled; nothing changed. Press <b>Start</b> to try again.';
+  log('calibration cancelled');
+};
+$('calSave').onclick = () => {
   const r = demo.cal?.result, d = demo.active;
   if (!r || !d) return;
-  d.setAxes(r.axes);
-  d.setCalibration(r.calibration);
+  d.setAxes(r.axes); d.setCalibration(r.calibration);
   d.userData.findings = r.findings;
-  log('calibration applied');
-  $('calStep').innerHTML = 'Applied. The pedals now use this calibration until the page reloads.';
-  demo.cal = null; calShow(); redraw();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ axes: r.axes, calibration: r.calibration })); } catch { /* private mode */ }
+  log('calibration saved (this browser remembers it)');
+  demo.cal = null; calDraw();
+  $('calStep').innerHTML = 'Saved. The pedals use this calibration, and this browser will remember it.';
+  redraw();
 };
 $('calReset').onclick = () => {
-  const d = demo.active; if (!d) return;
-  d.resetCalibration(); d.setAxes({ rudder: 'rz', leftBrake: 'x', rightBrake: 'y' }); d.resetSeen();
-  delete d.userData.findings;
-  demo.cal = null; calShow();
-  $('calStep').innerHTML = 'Back to the starting calibration. Press <b>Start</b> for the five steps.';
-  log('calibration reset'); redraw();
+  calStop();
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ }
+  demo.cal = null; calDraw();
+  const d = demo.active;
+  if (d) { d.resetCalibration(); d.setAxes({ rudder: 'rz', leftBrake: 'x', rightBrake: 'y' }); d.resetSeen(); delete d.userData.findings; }
+  $('calStep').innerHTML = 'Back to the default calibration. Press <b>Start</b> to calibrate.';
+  log('calibration reset to the defaults'); redraw();
 };
+/** A saved calibration from an earlier visit, applied when pedals connect. */
+function applySaved(d) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { /* none */ }
+  if (!saved) return;
+  try { d.setAxes(saved.axes); d.setCalibration(saved.calibration); log('using the calibration saved in this browser (Reset to drop it)'); }
+  catch (err) { log(`saved calibration ignored: ${err.message}`); }
+}
 
 // ---------- Copy report
 $('copy').onclick = async () => {

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { RudderPedals, createMockPedals, VERSION, PEDALS_COLLECTIONS, describeDevice, layoutProblems, rawFromGamepad, GAMEPAD_AXIS_INDEX, isPedalsGamepad } from '../src/index.js';
+import { RudderPedals, createMockPedals, OTHER_JOYSTICK, PedalDevice, VERSION, PEDALS_COLLECTIONS, describeDevice, layoutProblems, rawFromGamepad, GAMEPAD_AXIS_INDEX, isPedalsGamepad } from '../src/index.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const record = (target, type) => { const out = []; target.addEventListener(type, (e) => out.push(e.detail)); return out; };
@@ -36,12 +36,17 @@ test('the description printout is exactly the real unit\'s, word for word', () =
   assert.deepEqual(layoutProblems(PEDALS_COLLECTIONS), []);
 });
 
-test('connect opens the pedals and the first report gives centered values', async () => {
+test('connect opens the pedals; like real ones they stay quiet until something moves', async () => {
   const { finder, pedals, mock } = await setup();
   assert.equal(finder.devices.length, 1);
   assert.equal(pedals.source, 'hid');
   assert.ok(mock.opened);
-  assert.deepEqual(pedals.raw, { x: 0, y: 0, rz: 256 });
+  assert.equal(pedals.raw, null, 'no report on open');
+  assert.equal(pedals.stats.reports, 0);
+  assert.match(pedals.rawLine, /^Move a pedal to begin/);
+  assert.deepEqual(pedals.values, { rudder: 0, leftBrake: 0, rightBrake: 0 });
+  mock.setRaw({ rz: 257 });
+  assert.deepEqual(pedals.raw, { x: 0, y: 0, rz: 257 });
   assert.deepEqual(pedals.values, { rudder: 0, leftBrake: 0, rightBrake: 0 });
   assert.match(pedals.logLines[0], /opened ".*" vendor 0x06a3 product 0x0763/);
 });
@@ -72,8 +77,8 @@ test('repeated identical reports are counted but fire no change', async () => {
   assert.equal(reports.length, 3);
   assert.deepEqual(reports.map((r) => r.repeat), [false, true, true]);
   assert.equal(reports[0].bytes, '00 00 4b');
-  assert.equal(pedals.stats.reports, 4);
-  assert.equal(pedals.stats.changed, 2);
+  assert.equal(pedals.stats.reports, 3);
+  assert.equal(pedals.stats.changed, 1);
 });
 
 test('tiny movements inside the deadzone stay silent', async () => {
@@ -218,8 +223,77 @@ test('Copy report: browser, ids, description, axis map, calibration, seen ranges
     'Axis map: rudder = Rz, left brake = X, right brake = Y',
     'rudder: min 0, center 256, max 511, deadzone 3%, invert no',
     'X 0..64 (of 0..127), Y 0..0 (of 0..127), Rz 0..511 (of 0..511)',
-    'Reports: 4 received, 4 with a change',
+    'Reports: 3 received, 3 with a change',
     '40 00 40  X 64 Y 0 Rz 256',
   ]) assert.ok(text.includes(want), `missing: ${want}\n${text}`);
   assert.doesNotMatch(text, /serial/i);
+});
+
+// ---- only the pedals: every AvioWeave demo shares one web site, so the browser hands over devices allowed elsewhere
+const YOKE = { ...OTHER_JOYSTICK, productName: 'Pretend Yoke', vendorId: 0x294b, productId: 0x1900 };
+const THROTTLE = { ...OTHER_JOYSTICK, productName: 'Pretend Throttle', vendorId: 0x294b, productId: 0x1901 };
+
+test('remembered devices [yoke, throttle, pedals]: only the pedals are opened; Forget leaves the others allowed', async () => {
+  const bus = createMockPedals(0);
+  const yoke = bus.addDevice(YOKE, { granted: true }), throttle = bus.addDevice(THROTTLE, { granted: true });
+  const pedals = bus.addDevice({}, { granted: true });
+  const finder = new RudderPedals({ hid: bus.hid, gamepads: null });
+  const wrong = record(finder, 'wrongdevice');
+  const list = await finder.reconnect();
+  await tick();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].hidDevice, pedals);
+  assert.ok(pedals.opened);
+  assert.equal(yoke.counts.open + throttle.counts.open, 0, 'never opened');
+  assert.deepEqual(wrong.map((w) => [w.id, w.remembered]), [['294b:1900', true], ['294b:1901', true]]);
+  assert.equal(wrong[0].message, 'This is "Pretend Yoke", not the rudder pedals. Click Forget and pick the pedals.');
+  await finder.forgetAll();
+  const still = await bus.hid.getDevices();
+  assert.deepEqual(still.map((d) => d.productName).sort(), ['Pretend Throttle', 'Pretend Yoke']);
+});
+
+test('a remembered yoke plugged in later is ignored, not opened', async () => {
+  const bus = createMockPedals(0);
+  const yoke = bus.addDevice(YOKE, { granted: true });
+  const finder = new RudderPedals({ hid: bus.hid, gamepads: null });
+  const wrong = record(finder, 'wrongdevice'), connects = record(finder, 'connect');
+  yoke.unplug(); yoke.plug();
+  await tick();
+  assert.equal(connects.length, 0);
+  assert.equal(yoke.counts.open, 0);
+  assert.equal(wrong.length, 1);
+});
+
+test('the chooser lists only the pedals by default; otherPedals adds joysticks', () => {
+  assert.deepEqual(new RudderPedals({ hid: createMockPedals(0).hid, gamepads: null }).filters, [{ vendorId: 0x06a3, productId: 0x0763 }]);
+  assert.deepEqual(new RudderPedals({ hid: createMockPedals(0).hid, gamepads: null, otherPedals: true }).filters.at(-1), { usagePage: 1, usage: 4 });
+});
+
+test('otherPedals: picking a yoke rejects with WrongDeviceError and never decodes it; same-layout pedals are accepted', async () => {
+  const bus = createMockPedals(0);
+  const yoke = bus.addDevice(YOKE);
+  const finder = new RudderPedals({ hid: bus.hid, gamepads: null, otherPedals: true });
+  const wrong = record(finder, 'wrongdevice');
+  await assert.rejects(finder.connect(), (e) => e.name === 'WrongDeviceError' && /Pretend Yoke", not the rudder pedals\. Click Forget/.test(e.message));
+  assert.equal(yoke.counts.open, 0);
+  assert.equal(finder.devices.length, 0);
+  assert.equal(wrong[0].remembered, false);
+  await wrong[0].forget();
+  assert.equal((await bus.hid.getDevices()).length, 0, 'Forget drops that device');
+  // other pedals with the exact same report layout but another USB id are accepted in this mode
+  const bus2 = createMockPedals(1, { vendorId: 0x1111, productId: 0x2222, reportOnOpen: true });
+  const f2 = new RudderPedals({ hid: bus2.hid, gamepads: null, otherPedals: true });
+  const d = await f2.connect();
+  await tick();
+  assert.deepEqual(d.raw, { x: 0, y: 0, rz: 256 });
+  // ...and without it the chooser doesn't even list them
+  const f3 = new RudderPedals({ hid: createMockPedals(1, { vendorId: 0x1111, productId: 0x2222 }).hid, gamepads: null });
+  await assert.rejects(f3.connect(), { name: 'NotFoundError' });
+});
+
+test('PedalDevice used directly refuses to decode a device with another layout', async () => {
+  const bus = createMockPedals(0);
+  const yoke = bus.addDevice(YOKE);
+  await assert.rejects(new PedalDevice({ hidDevice: yoke }).open(), { name: 'WrongDeviceError' });
+  assert.equal(yoke.counts.open, 0);
 });
