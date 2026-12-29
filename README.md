@@ -1,3 +1,5 @@
+<a href="https://avioweave.github.io/"><img src="https://avioweave.github.io/brand/avioweave-icon-rounded.svg" width="32" height="32" alt="AvioWeave" align="left"></a>
+
 # AvioWeave Rudder Pedals
 
 ![AvioWeave Rudder Pedals: From browser to cockpit](docs/social-preview-640.jpg)
