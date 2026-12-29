@@ -1,7 +1,7 @@
 // AvioWeave Rudder Pedals: read USB rudder pedals with toe brakes from a web page (WebHID, with a Gamepad API
 // fallback). Plain ES modules, no build step, no dependencies. Read-only: nothing is ever sent to the pedals.
 //
-//   import { RudderPedals } from '@lewismoten/avioweave-rudder-pedals';
+//   import { RudderPedals } from '@avioweave/rudder-pedals';
 //   const finder = new RudderPedals();
 //   button.onclick = async () => {
 //     const pedals = await finder.connect();

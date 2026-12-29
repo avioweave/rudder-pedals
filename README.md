@@ -6,9 +6,9 @@ AvioWeave Rudder Pedals. Part of the AvioWeave family of browser-based flight si
 collection of open-source libraries that connects physical flight simulator hardware to web browsers, enabling
 cross-platform cockpit integration without manufacturer-specific desktop software.
 
-**See the family together:** [AvioWeave Sim](https://github.com/lewismoten/avioweave-sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://lewismoten.github.io/avioweave-sim/
+**See the family together:** [AvioWeave Sim](https://github.com/avioweave/sim) is a browser sim where you drive and fly a real county (Warren County, Virginia). Live demo: https://avioweave.github.io/sim/ All AvioWeave libraries: https://github.com/avioweave and https://avioweave.github.io/
 
-**Try it: <https://lewismoten.github.io/avioweave-rudder-pedals/>** (open it in Chrome or Edge on a computer; click
+**Try it: <https://avioweave.github.io/rudder-pedals/>** (open it in Chrome or Edge on a computer; click
 **Try without hardware** to use pretend pedals).
 
 This library reads a set of USB **rudder pedals with toe brakes** straight from a web page and turns the pedals' raw
@@ -134,7 +134,7 @@ center reads as 0.)
 
 ### What to try next with the real pedals
 
-1. Open the [demo](https://lewismoten.github.io/avioweave-rudder-pedals/) in Chrome (or Edge), click **Connect
+1. Open the [demo](https://avioweave.github.io/rudder-pedals/) in Chrome (or Edge), click **Connect
    pedals** and pick them. The raw line says "Move a pedal to begin" until the first report.
 2. Press **Start** under **Calibration** and follow the instructions; each step moves on by itself (press the left
    toe brake all the way, the right toe brake, full left pedal, full right pedal, then let go). The result should say
@@ -179,7 +179,7 @@ report as if it were pedals. Since 0.1.1 the library opens **only USB 06A3:0763*
 
 ## Try the demo
 
-<https://lewismoten.github.io/avioweave-rudder-pedals/> (or serve this folder with any static web server and open
+<https://avioweave.github.io/rudder-pedals/> (or serve this folder with any static web server and open
 `index.html` over `http://localhost`).
 
 - **Connect pedals** opens the browser's chooser, which lists only these pedals. **Try without hardware** connects
@@ -202,9 +202,9 @@ report as if it were pedals. Since 0.1.1 the library opens **only USB 06A3:0763*
   axis, and what each axis drives. **Copy report** copies all of it as text.
 - **Settings**: rudder deadzone, invert each control, swap the brakes.
 
-The airplane is Needle (working name) from the [AvioWeave Hangar](https://github.com/lewismoten/avioweave-hangar)
+The airplane is Needle (working name) from the [AvioWeave Hangar](https://github.com/avioweave/hangar)
 package (MIT, same author), AvioWeave's own 3D models, in the classic red and navy paint the other device demos use.
-The package is a development dependency (`github:lewismoten/avioweave-hangar#v0.6.5`); because the demo has no build
+The package is a development dependency (`github:avioweave/hangar#v0.6.5`); because the demo has no build
 step, `npm run sync-hangar` copies the installed package into `demo/vendor/avioweave-hangar/` (with a `VERSION.md`),
 and `test/hangar-sync.test.mjs` fails if that copy differs from the installed package, so the AvioWeave demos stay in
 step. To update: bump the tag in `package.json`, `npm install`, `npm run sync-hangar`, commit. The 3D view uses
@@ -237,15 +237,15 @@ page feeds it every report and calls `tick()` every 100 ms. With the pretend ped
 
 ## Install
 
-The package name is **`@lewismoten/avioweave-rudder-pedals`**. It is plain ES modules with no build step, so you can
+The package name is **`@avioweave/rudder-pedals`**. It is plain ES modules with no build step, so you can
 also copy the `src/` folder into your project, or install straight from GitHub (it is not on the npm registry):
 
 ```sh
-npm install github:lewismoten/avioweave-rudder-pedals
+npm install github:avioweave/rudder-pedals
 ```
 
 ```js
-import { RudderPedals } from '@lewismoten/avioweave-rudder-pedals';
+import { RudderPedals } from '@avioweave/rudder-pedals';
 ```
 
 ## Connect and read the pedals

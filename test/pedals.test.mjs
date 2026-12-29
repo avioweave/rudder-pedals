@@ -19,7 +19,7 @@ async function setup(opts = {}, finderOpts = {}) {
 test('package.json version is the VERSION in src/index.js', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)));
   assert.equal(pkg.version, VERSION);
-  assert.equal(pkg.name, '@lewismoten/avioweave-rudder-pedals');
+  assert.equal(pkg.name, '@avioweave/rudder-pedals');
   assert.equal(pkg.license, 'MIT');
 });
 
